@@ -24,5 +24,29 @@
   ],
   "other": [
     ["semiconductor-yield-screening", "semiconductor-yield-screening"]
+  ],
+  "corrections": [
+    {
+      "repo": "multi-asset-tsmom-research",
+      "row": "tsmom-core",
+      "date": "2026-12-14",
+      "why": "the TSMOM headline still names its prospective test (C-A) as live; that test was closed on 2026-09-26 before any outcome was scored",
+      "verdict_detail": {
+        "from": "CI excludes 0; not independently confirmed; prospective test live since 2026-09-13",
+        "to": "CI excludes 0; not independently confirmed; its prospective test (C-A) was closed before any outcome was scored"
+      },
+      "drop_stats": ["prospective test (C-A) live since"],
+      "add_stats": [
+        {
+          "label": "prospective test (C-A) closed, no outcome scored",
+          "display": "2026-09-26",
+          "value": "2026-09-26",
+          "artifact": "research/extensions/ca/CA_CLOSEOUT.md",
+          "locator": "DISPOSITION = CLOSED_PRE_OUTCOME; DECIDED 2026-09-26; N_SCORED = 0",
+          "provenance": "repo-reported, not reproduced",
+          "commit": "b2cab366600f3d67085e4ef856deddfc95f1b0c3"
+        }
+      ]
+    }
   ]
 }

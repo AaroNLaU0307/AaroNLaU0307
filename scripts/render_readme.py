@@ -92,6 +92,7 @@ def sentence(text: str) -> str:
 
 
 def render_stat(owner: str, repo: str, sha: str, stat: dict) -> str:
+    sha = stat.get("commit", sha)  # a stat added by a correction names its own commit
     url = f"https://github.com/{owner}/{repo}/blob/{sha}/{stat['artifact']}"
     return f"{cell(stat['label'])}: [{cell(stat['display'])}]({url}){MARKS[stat['provenance']]}"
 
@@ -101,6 +102,38 @@ def render_verdict(row: dict) -> str:
     if row["verdict_detail"]:
         verdict += f": {cell(row['verdict_detail'])}"
     return verdict
+
+
+def apply_corrections(sources: dict, rows_by_key: dict) -> list[dict]:
+    """Apply the dated corrections of headline_sources.json to rows whose source headline is out of date.
+
+    Each correction names the exact text it replaces, so it fails loudly once the source repo's
+    headline changes and the correction has to be revisited.
+    """
+    applied = []
+    for c in sources.get("corrections", []):
+        key = (c["repo"], c["row"])
+        if key not in rows_by_key:
+            raise ValueError(f"correction targets a row that is not exported: {key}")
+        row = json.loads(json.dumps(rows_by_key[key]))
+        vd = c.get("verdict_detail")
+        if vd:
+            if row["verdict_detail"] != vd["from"]:
+                raise ValueError(f"{key}: verdict_detail changed at the source; revisit the correction")
+            row["verdict_detail"] = vd["to"]
+        labels = [s["label"] for s in row["stats"]]
+        for label in c.get("drop_stats", []):
+            if label not in labels:
+                raise ValueError(f"{key}: no stat labelled {label!r} to drop; revisit the correction")
+        row["stats"] = [s for s in row["stats"] if s["label"] not in c.get("drop_stats", [])]
+        for stat in c.get("add_stats", []):
+            missing = REQUIRED_STAT_KEYS - stat.keys()
+            if missing or stat["provenance"] not in MARKS:
+                raise ValueError(f"{key}: added stat is malformed ({sorted(missing)})")
+            row["stats"].append(stat)
+        rows_by_key[key] = row
+        applied.append(c)
+    return applied
 
 
 def render(sources: dict, local_root: Path | None) -> str:
@@ -118,6 +151,8 @@ def render(sources: dict, local_root: Path | None) -> str:
     unlisted = sorted(set(rows_by_key) - listed)
     if unlisted:
         raise ValueError(f"rows exported but not placed in headline_sources.json: {unlisted}")
+    corrections = apply_corrections(sources, rows_by_key)
+    corrected = {(c["repo"], c["row"]) for c in corrections}
 
     lines = [
         "| Hypothesis | Repo | Verdict | Mechanism | Key stat |",
@@ -132,13 +167,16 @@ def render(sources: dict, local_root: Path | None) -> str:
         lines.append(
             f"| {cell(row['hypothesis'])} "
             f"| [{repo}](https://github.com/{owner}/{repo}) "
-            f"| {render_verdict(row)} "
+            f"| {render_verdict(row)}{' §' if (repo, row_id) in corrected else ''} "
             f"| {cell(row['mechanism'])} "
             f"| {stats} |"
         )
     legend = LEGEND
     if any(MARKS["predates fix; pending re-run"] in line for line in lines):
         legend += PENDING_LEGEND
+    if corrections:
+        legend += " § corrected in this profile because the source headline is out of date (`corrections` in `scripts/headline_sources.json`): " + "; ".join(
+            f"{c['date']}, {c['why']}" for c in corrections) + "."
     lines += ["", legend]
 
     for repo, row_id in sources["other"]:
